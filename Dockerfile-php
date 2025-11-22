@@ -1,0 +1,66 @@
+FROM php:8.2-fpm-alpine
+
+# ---------- build deps ----------
+RUN apk add --no-cache --virtual .build-deps \
+        $PHPIZE_DEPS \
+        curl-dev \
+        icu-dev \
+        libxml2-dev \
+        libxslt-dev \
+        libzip-dev \
+        oniguruma-dev \
+        openssl-dev \
+        zlib-dev \
+        freetype-dev \
+        libpng-dev \
+        libjpeg-turbo-dev \
+        linux-headers
+        
+
+# ---------- runtime libs ----------
+RUN apk add --no-cache \
+        curl \
+        icu \
+        libxml2 \
+        libxslt \
+        libzip \
+        oniguruma \
+        zlib \
+        freetype \
+        libpng \
+        libjpeg-turbo
+
+# ---------- compile extensions ----------
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
+ && docker-php-ext-install -j$(nproc) gd \
+ && docker-php-ext-install \
+        bcmath \
+        calendar \
+        ctype \
+        curl \
+        dom \
+        intl \
+        mbstring \
+        opcache \
+        pdo_mysql \
+        soap \
+        sockets \
+        xsl \
+        zip
+
+# ---------- remove build deps ----------
+RUN apk del .build-deps
+
+# ---------- composer ----------
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# ---------- GLOB_BRACE polyfill for musl ----------
+RUN echo '<?php if (!defined("GLOB_BRACE")) define("GLOB_BRACE", 128);' \
+      > /usr/local/share/compat.php
+RUN echo 'auto_prepend_file=/usr/local/share/compat.php' \
+      >> /usr/local/etc/php/conf.d/99-compat.ini
+
+# ---------- permissions ----------
+WORKDIR /var/www/html
+RUN chown -R www-data:www-data /var/www/html
+USER www-data
